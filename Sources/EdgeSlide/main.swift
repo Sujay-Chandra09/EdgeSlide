@@ -31,13 +31,12 @@ typealias MTStartFn = @convention(c) (MTDeviceRef, Int32) -> Void
 typealias MTStopFn = @convention(c) (MTDeviceRef) -> Void
 
 let touchCallback: MTContactCallback = { _, rawTouches, count, _, _ in
-    guard let rawTouches = rawTouches, count > 0 else { return 0 }
-    let touches = rawTouches.assumingMemoryBound(to: MTTouch.self)
-    for i in 0..<Int(count) {
-        let t = touches[i]
-        print(String(format: "finger %d  x=%.3f  y=%.3f",
-                     t.identifier, t.normalized.position.x, t.normalized.position.y))
+    guard let rawTouches = rawTouches, count > 0 else {
+        edgeController.reset()
+        return 0
     }
+    let touches = rawTouches.assumingMemoryBound(to: MTTouch.self)
+    edgeController.handle(touches, count: Int(count))
     return 0
 }
 
