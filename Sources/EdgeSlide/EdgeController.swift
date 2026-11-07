@@ -1,14 +1,10 @@
 import Foundation
 
-enum EdgeSide { case left, right }
+enum EdgeControl { case volume, brightness }
 
 final class EdgeController {
-    // Tunables
-    var edgeWidth: Float = 0.06      // fraction of trackpad width on each side
-    var sensitivity: Float = 1.5     // 1.0 = full trackpad height sweeps 0...1
-
     private var activeID: Int32?
-    private var side: EdgeSide?
+    private var control: EdgeControl?
     private var startY: Float = 0
     private var startValue: Float = 0
     private var lastSent: Float = -1
@@ -16,7 +12,6 @@ final class EdgeController {
     private var maxMove: Float = 0
     private var lastCornerTap = Date.distantPast
     private var lastHapticStep = 0
-
     private let touchingState: Int32 = 4
 
     func reset() {
@@ -26,7 +21,7 @@ final class EdgeController {
             checkCornerTap()
         }
         activeID = nil
-        side = nil
+        control = nil
         lastSent = -1
     }
 
@@ -44,66 +39,79 @@ final class EdgeController {
                     return
                 }
             }
-            reset()   // our finger disappeared
+            reset()
             return
         }
 
-        // Start a slide only with exactly one finger touching (avoids palm/accidental starts)
+        // Start a slide only with exactly one finger down
         guard count == 1 else { return }
         let t = touches[0]
         guard t.state == touchingState else { return }
         let x = t.normalized.position.x
         let y = t.normalized.position.y
 
-        if x > 1 - edgeWidth {
-            guard let current = SystemVolume.get() else { return }
-            begin(id: t.identifier, side: .right, y: y, value: current)
-        } else if x < edgeWidth {
-            guard let current = Brightness.get() else { return }
-            begin(id: t.identifier, side: .left, y: y, value: current)
+        let s = Settings.shared
+        let rightControl: EdgeControl = s.swapSides ? .brightness : .volume
+        let leftControl: EdgeControl = s.swapSides ? .volume : .brightness
+
+        if x > 1 - s.edgeWidth {
+            start(rightControl, id: t.identifier, y: y)
+        } else if x < s.edgeWidth {
+            start(leftControl, id: t.identifier, y: y)
         }
     }
 
-    private func checkCornerTap() {
-        guard side == .right, startY > 0.85, maxMove < 0.03,
-              Date().timeIntervalSince(startTime) < 0.3 else { return }
-        let now = Date()
-        if now.timeIntervalSince(lastCornerTap) < 0.4 {
-            lastCornerTap = .distantPast
-            SystemVolume.toggleMute()
-            Haptics.strong()
-        } else {
-            lastCornerTap = now
+    private func start(_ control: EdgeControl, id: Int32, y: Float) {
+        let current: Float?
+        switch control {
+        case .volume: current = SystemVolume.get()
+        case .brightness: current = Brightness.get()
         }
-    }
+        guard let value = current else { return }
 
-    private func begin(id: Int32, side: EdgeSide, y: Float, value: Float) {
         activeID = id
         CursorFreeze.frozen = true
-        self.side = side
+        self.control = control
         startY = y
         startValue = value
         lastSent = -1
         startTime = Date()
         maxMove = 0
         lastHapticStep = Int(value * 20)
-        print("slide started on \(side) edge, start value \(String(format: "%.2f", value))")
+        print("slide started: \(control), start value \(String(format: "%.2f", value))")
+    }
+
+    private func checkCornerTap() {
+        guard Settings.shared.quickMuteEnabled, control == .volume,
+              startY > 0.85, maxMove < 0.03,
+              Date().timeIntervalSince(startTime) < 0.3 else { return }
+        let now = Date()
+        if now.timeIntervalSince(lastCornerTap) < 0.4 {
+            lastCornerTap = .distantPast
+            SystemVolume.toggleMute()
+            Haptics.strong()
+            HUD.shared.show(.volume, value: SystemVolume.get() ?? 0)
+        } else {
+            lastCornerTap = now
+        }
     }
 
     private func update(y: Float) {
         maxMove = max(maxMove, abs(y - startY))
-        let value = max(0, min(1, startValue + (y - startY) * sensitivity))
+        let value = max(0, min(1, startValue + (y - startY) * Settings.shared.sensitivity))
         guard abs(value - lastSent) > 0.005 else { return }
         lastSent = value
+
         let step = Int(value * 20)
         if step != lastHapticStep { lastHapticStep = step; Haptics.tick() }
-        switch side {
-        case .right?:
+
+        switch control {
+        case .volume?:
             SystemVolume.set(value)
-            print(String(format: "volume %.2f", value))
-        case .left?:
+            HUD.shared.show(.volume, value: value)
+        case .brightness?:
             Brightness.set(value)
-            print(String(format: "brightness %.2f", value))
+            HUD.shared.show(.brightness, value: value)
         case nil:
             break
         }

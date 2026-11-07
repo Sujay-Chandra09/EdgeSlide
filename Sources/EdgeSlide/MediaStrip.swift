@@ -50,6 +50,7 @@ final class MediaStrip {
             return
         }
 
+        guard Settings.shared.mediaStripEnabled else { return }
         guard count == 1 else { return }
         let t = touches[0]
         guard t.state == touchingState else { return }
@@ -70,7 +71,7 @@ final class MediaStrip {
         maxMove = max(maxMove, abs(dx), abs(y - startY))
         guard !fired, abs(dx) > swipeDistance else { return }
         fired = true
-        let forward = (dx > 0) != reverseSwipe
+        let forward = (dx > 0) != Settings.shared.reverseSwipe
         print("media: \(forward ? "next" : "previous")")
         MediaKeys.send(forward ? .next : .previous)
         Haptics.tick()
