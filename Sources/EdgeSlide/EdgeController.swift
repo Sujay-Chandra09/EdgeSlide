@@ -12,12 +12,19 @@ final class EdgeController {
     private var startY: Float = 0
     private var startValue: Float = 0
     private var lastSent: Float = -1
+    private var startTime = Date()
+    private var maxMove: Float = 0
+    private var lastCornerTap = Date.distantPast
+    private var lastHapticStep = 0
 
     private let touchingState: Int32 = 4
 
     func reset() {
         CursorFreeze.frozen = false
-        if activeID != nil { print("slide ended") }
+        if activeID != nil {
+            print("slide ended")
+            checkCornerTap()
+        }
         activeID = nil
         side = nil
         lastSent = -1
@@ -57,6 +64,19 @@ final class EdgeController {
         }
     }
 
+    private func checkCornerTap() {
+        guard side == .right, startY > 0.85, maxMove < 0.03,
+              Date().timeIntervalSince(startTime) < 0.3 else { return }
+        let now = Date()
+        if now.timeIntervalSince(lastCornerTap) < 0.4 {
+            lastCornerTap = .distantPast
+            SystemVolume.toggleMute()
+            Haptics.strong()
+        } else {
+            lastCornerTap = now
+        }
+    }
+
     private func begin(id: Int32, side: EdgeSide, y: Float, value: Float) {
         activeID = id
         CursorFreeze.frozen = true
@@ -64,13 +84,19 @@ final class EdgeController {
         startY = y
         startValue = value
         lastSent = -1
+        startTime = Date()
+        maxMove = 0
+        lastHapticStep = Int(value * 20)
         print("slide started on \(side) edge, start value \(String(format: "%.2f", value))")
     }
 
     private func update(y: Float) {
+        maxMove = max(maxMove, abs(y - startY))
         let value = max(0, min(1, startValue + (y - startY) * sensitivity))
         guard abs(value - lastSent) > 0.005 else { return }
         lastSent = value
+        let step = Int(value * 20)
+        if step != lastHapticStep { lastHapticStep = step; Haptics.tick() }
         switch side {
         case .right?:
             SystemVolume.set(value)

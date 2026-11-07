@@ -46,3 +46,20 @@ enum SystemVolume {
         if status != noErr { print("Set volume failed: \(status)") }
     }
 }
+
+extension SystemVolume {
+    private static var savedVolume: Float = 0.5
+
+    /// Mutes by setting volume to 0 and remembers the previous level.
+    static func toggleMute() {
+        guard let v = get() else { return }
+        if v > 0.001 {
+            savedVolume = v
+            set(0)
+            print("muted")
+        } else {
+            set(savedVolume)
+            print("unmuted")
+        }
+    }
+}

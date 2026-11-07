@@ -33,10 +33,12 @@ typealias MTStopFn = @convention(c) (MTDeviceRef) -> Void
 let touchCallback: MTContactCallback = { _, rawTouches, count, _, _ in
     guard let rawTouches = rawTouches, count > 0 else {
         edgeController.reset()
+        mediaStrip.reset()
         return 0
     }
     let touches = rawTouches.assumingMemoryBound(to: MTTouch.self)
     edgeController.handle(touches, count: Int(count))
+    mediaStrip.handle(touches, count: Int(count))
     return 0
 }
 
