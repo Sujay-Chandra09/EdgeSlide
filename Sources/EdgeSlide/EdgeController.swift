@@ -51,8 +51,8 @@ final class EdgeController {
             guard let current = SystemVolume.get() else { return }
             begin(id: t.identifier, side: .right, y: y, value: current)
         } else if x < edgeWidth {
-            // Brightness comes in stage 5; for now start from 0.5 and just log
-            begin(id: t.identifier, side: .left, y: y, value: 0.5)
+            guard let current = Brightness.get() else { return }
+            begin(id: t.identifier, side: .left, y: y, value: current)
         }
     }
 
@@ -74,7 +74,8 @@ final class EdgeController {
             SystemVolume.set(value)
             print(String(format: "volume %.2f", value))
         case .left?:
-            print(String(format: "brightness (not wired yet) %.2f", value))
+            Brightness.set(value)
+            print(String(format: "brightness %.2f", value))
         case nil:
             break
         }
