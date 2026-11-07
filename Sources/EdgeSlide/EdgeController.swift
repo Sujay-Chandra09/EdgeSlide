@@ -16,6 +16,7 @@ final class EdgeController {
     private let touchingState: Int32 = 4
 
     func reset() {
+        CursorFreeze.frozen = false
         if activeID != nil { print("slide ended") }
         activeID = nil
         side = nil
@@ -58,6 +59,7 @@ final class EdgeController {
 
     private func begin(id: Int32, side: EdgeSide, y: Float, value: Float) {
         activeID = id
+        CursorFreeze.frozen = true
         self.side = side
         startY = y
         startValue = value
