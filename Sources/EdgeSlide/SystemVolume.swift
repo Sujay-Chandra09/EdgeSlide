@@ -37,13 +37,13 @@ enum SystemVolume {
         guard let dev = outputDevice() else { return }
         var addr = volumeAddress()
         guard AudioObjectHasProperty(dev, &addr) else {
-            print("Output device doesn't support volume control")
+            Log.d("Output device doesn't support volume control")
             return
         }
         var v = Float32(max(0, min(1, value)))
         let status = AudioObjectSetPropertyData(
             dev, &addr, 0, nil, UInt32(MemoryLayout<Float32>.size), &v)
-        if status != noErr { print("Set volume failed: \(status)") }
+        if status != noErr { Log.d("Set volume failed: \(status)") }
     }
 }
 
@@ -56,10 +56,10 @@ extension SystemVolume {
         if v > 0.001 {
             savedVolume = v
             set(0)
-            print("muted")
+            Log.d("muted")
         } else {
             set(savedVolume)
-            print("unmuted")
+            Log.d("unmuted")
         }
     }
 }

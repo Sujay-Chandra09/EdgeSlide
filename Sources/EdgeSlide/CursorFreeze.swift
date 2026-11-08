@@ -39,6 +39,6 @@ enum CursorFreeze {
         NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
         ) { _ in CGAssociateMouseAndMouseCursorPosition(1) }
-        print("Cursor freeze ready")
+        Log.d("Cursor freeze ready")
     }
 }

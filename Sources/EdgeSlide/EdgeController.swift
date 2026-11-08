@@ -27,7 +27,7 @@ final class EdgeController {
     func reset() {
         CursorFreeze.frozen = false
         if activeID != nil {
-            if locked { print("slide ended") } else { checkCornerTap() }
+            if locked { Log.d("slide ended") } else { checkCornerTap() }
         }
         activeID = nil
         control = nil
@@ -90,9 +90,12 @@ final class EdgeController {
         originY = y
         startTime = Date()
         maxMove = 0
+        // Early lock: pin the pointer right away so it doesn't drift before the slide is recognised
+        if Settings.shared.earlyLock { CursorFreeze.frozen = true }
     }
 
     private func cancelPending() {
+        CursorFreeze.frozen = false
         ignoredID = activeID
         activeID = nil
         control = nil
@@ -120,6 +123,8 @@ final class EdgeController {
         maxMove = max(maxMove, dx, dy)
 
         if !locked {
+            if Settings.shared.earlyLock { CursorFreeze.hold() }
+
             // Horizontal motion first: this isn't our gesture
             if dx > horizontalCancelDistance && dx >= dy {
                 cancelPending()
@@ -138,11 +143,11 @@ final class EdgeController {
 
             locked = true
             CursorFreeze.frozen = true
-            startY = y                 // slide from here, so the value doesn't jump
+            startY = y
             startValue = value
             lastSent = -1
             lastHapticStep = Int(value * 20)
-            print("slide started: \(String(describing: control!)), start value \(String(format: "%.2f", value))")
+            Log.d("slide started: \(String(describing: control)), start value \(String(format: "%.2f", value))")
             return
         }
 

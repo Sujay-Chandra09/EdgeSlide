@@ -26,7 +26,7 @@ final class MediaStrip {
         let now = Date()
         if now.timeIntervalSince(lastTap) < 0.4 {
             lastTap = .distantPast
-            print("media: play/pause")
+            Log.d("media: play/pause")
             MediaKeys.send(.playPause)
         } else {
             lastTap = now
@@ -72,7 +72,7 @@ final class MediaStrip {
         guard !fired, abs(dx) > swipeDistance else { return }
         fired = true
         let forward = (dx > 0) != Settings.shared.reverseSwipe
-        print("media: \(forward ? "next" : "previous")")
+        Log.d("media: \(forward ? "next" : "previous")")
         MediaKeys.send(forward ? .next : .previous)
         Haptics.tick()
     }

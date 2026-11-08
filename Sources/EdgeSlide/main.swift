@@ -31,6 +31,11 @@ typealias MTStartFn = @convention(c) (MTDeviceRef, Int32) -> Void
 typealias MTStopFn = @convention(c) (MTDeviceRef) -> Void
 
 let touchCallback: MTContactCallback = { _, rawTouches, count, _, _ in
+    if Settings.shared.paused {
+        edgeController.reset()
+        mediaStrip.reset()
+        return 0
+    }
     guard let rawTouches = rawTouches, count > 0 else {
         edgeController.reset()
         mediaStrip.reset()
@@ -54,14 +59,14 @@ final class MultitouchManager {
     init?() {
         let path = "/System/Library/PrivateFrameworks/MultitouchSupport.framework/MultitouchSupport"
         guard let handle = dlopen(path, RTLD_NOW) else {
-            print("Could not load MultitouchSupport")
+            Log.d("Could not load MultitouchSupport")
             return nil
         }
         guard let a = dlsym(handle, "MTDeviceCreateList"),
               let b = dlsym(handle, "MTRegisterContactFrameCallback"),
               let c = dlsym(handle, "MTDeviceStart"),
               let d = dlsym(handle, "MTDeviceStop") else {
-            print("Could not find MultitouchSupport symbols")
+            Log.d("Could not find MultitouchSupport symbols")
             return nil
         }
         createList = unsafeBitCast(a, to: MTCreateListFn.self)
@@ -73,7 +78,7 @@ final class MultitouchManager {
     func start() {
         stop()
         guard let list = createList()?.takeRetainedValue() else {
-            print("No multitouch devices found")
+            Log.d("No multitouch devices found")
             return
         }
         deviceList = list   // keep the array alive so device pointers stay valid
@@ -84,7 +89,16 @@ final class MultitouchManager {
             startDevice(device, 0)
             devices.append(device)
         }
-        print("Listening on \(devices.count) multitouch device(s)")
+        Log.d("Listening on \(devices.count) multitouch device(s)")
+    }
+
+    /// Re-scan when a trackpad is connected or disconnected (e.g. a Magic Trackpad).
+    func refreshIfNeeded() {
+        guard let list = createList()?.takeRetainedValue() else { return }
+        if CFArrayGetCount(list) != devices.count {
+            Log.d("Trackpad set changed, re-scanning")
+            start()
+        }
     }
 
     func stop() {
@@ -98,12 +112,21 @@ final class MultitouchManager {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var multitouch: MultitouchManager?
+    private var rescanTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem.button?.title = " ES"
+        statusItem.button?.imagePosition = .imageLeft
         statusItem.button?.image = NSImage(systemSymbolName: "slider.horizontal.3",
                                            accessibilityDescription: "EdgeSlide")
         statusItem.menu = SettingsMenu.shared.build()
+
+        SettingsMenu.shared.onPauseChanged = { [weak self] paused in
+            self?.statusItem.button?.appearsDisabled = paused
+        }
+        HotKey.onPress = { SettingsMenu.shared.togglePause() }
+        HotKey.register()
 
         multitouch = MultitouchManager()
         multitouch?.start()
@@ -114,6 +137,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self?.multitouch?.start() }
         }
+
+        rescanTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            self?.multitouch?.refreshIfNeeded()
+        }
+
+        WelcomeWindow.shared.showIfFirstRun()
     }
 }
 

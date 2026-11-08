@@ -31,7 +31,7 @@ enum Brightness {
     }
 
     static func get() -> Float? {
-        guard let fn = getFn else { print("DisplayServices not available"); return nil }
+        guard let fn = getFn else { Log.d("DisplayServices not available"); return nil }
         var value: Float = 0
         return fn(targetDisplay(), &value) == 0 ? value : nil
     }
@@ -39,6 +39,6 @@ enum Brightness {
     static func set(_ value: Float) {
         guard let fn = setFn else { return }
         let status = fn(targetDisplay(), max(0, min(1, value)))
-        if status != 0 { print("Set brightness failed: \(status)") }
+        if status != 0 { Log.d("Set brightness failed: \(status)") }
     }
 }

@@ -4,6 +4,9 @@ final class Settings {
     static let shared = Settings()
     private let d = UserDefaults.standard
 
+    /// Not persisted: EdgeSlide always starts active.
+    var paused = false
+
     private init() {
         d.register(defaults: [
             "swapSides": false,
@@ -11,6 +14,7 @@ final class Settings {
             "quickMuteEnabled": true,
             "mediaStripEnabled": true,
             "reverseSwipe": false,
+            "earlyLock": true,
             "edgeWidth": 0.06,
             "sensitivity": 1.5
         ])
@@ -21,6 +25,7 @@ final class Settings {
     var quickMuteEnabled: Bool { d.bool(forKey: "quickMuteEnabled") }
     var mediaStripEnabled: Bool { d.bool(forKey: "mediaStripEnabled") }
     var reverseSwipe: Bool { d.bool(forKey: "reverseSwipe") }
+    var earlyLock: Bool { d.bool(forKey: "earlyLock") }
     var edgeWidth: Float { d.float(forKey: "edgeWidth") }
     var sensitivity: Float { d.float(forKey: "sensitivity") }
 }

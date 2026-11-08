@@ -4,6 +4,8 @@ import ServiceManagement
 final class SettingsMenu: NSObject {
     static let shared = SettingsMenu()
 
+    var onPauseChanged: ((Bool) -> Void)?
+
     private struct SliderInfo {
         let title: String
         let format: (Double) -> String
@@ -13,13 +15,23 @@ final class SettingsMenu: NSObject {
     private var sliders: [String: SliderInfo] = [:]
     private let defaults = UserDefaults.standard
 
+    private lazy var pauseItem: NSMenuItem = {
+        let item = NSMenuItem(title: "Pause EdgeSlide  (⌃⌥⌘E)",
+                              action: #selector(pauseClicked), keyEquivalent: "")
+        item.target = self
+        return item
+    }()
+
     func build() -> NSMenu {
-        _ = Settings.shared   // make sure defaults are registered
+        _ = Settings.shared
 
         let menu = NSMenu()
+        menu.addItem(pauseItem)
+        menu.addItem(.separator())
         menu.addItem(toggleItem("Swap Sides (brightness on right)", key: "swapSides"))
         menu.addItem(toggleItem("Haptic Feedback", key: "hapticsEnabled"))
         menu.addItem(toggleItem("Quick Mute (double-tap top corner)", key: "quickMuteEnabled"))
+        menu.addItem(toggleItem("Early Cursor Lock", key: "earlyLock"))
         menu.addItem(.separator())
         menu.addItem(toggleItem("Media Strip (bottom edge)", key: "mediaStripEnabled"))
         menu.addItem(toggleItem("Reverse Swipe", key: "reverseSwipe"))
@@ -33,11 +45,43 @@ final class SettingsMenu: NSObject {
         menu.addItem(.separator())
         menu.addItem(loginItem())
         menu.addItem(.separator())
+
+        let guide = NSMenuItem(title: "Show Guide…", action: #selector(showGuide), keyEquivalent: "")
+        guide.target = self
+        menu.addItem(guide)
+        let about = NSMenuItem(title: "About EdgeSlide", action: #selector(showAbout), keyEquivalent: "")
+        about.target = self
+        menu.addItem(about)
+        menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit EdgeSlide",
                                 action: #selector(NSApplication.terminate(_:)),
                                 keyEquivalent: "q"))
         return menu
     }
+
+    // MARK: Pause
+
+    func togglePause() {
+        let s = Settings.shared
+        s.paused.toggle()
+        edgeController.reset()
+        mediaStrip.reset()
+        pauseItem.title = s.paused ? "Resume EdgeSlide  (⌃⌥⌘E)" : "Pause EdgeSlide  (⌃⌥⌘E)"
+        onPauseChanged?(s.paused)
+    }
+
+    @objc private func pauseClicked() { togglePause() }
+
+    // MARK: Guide / About
+
+    @objc private func showGuide() { WelcomeWindow.shared.show() }
+
+    @objc private func showAbout() {
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.orderFrontStandardAboutPanel(nil)
+    }
+
+    // MARK: Login item
 
     private func loginItem() -> NSMenuItem {
         let item = NSMenuItem(title: "Open at Login", action: #selector(toggleLogin(_:)), keyEquivalent: "")
@@ -54,10 +98,12 @@ final class SettingsMenu: NSObject {
                 try SMAppService.mainApp.register()
             }
         } catch {
-            print("Open at Login failed (works only when run as EdgeSlide.app): \(error)")
+            Log.d("Open at Login failed (works only when run as EdgeSlide.app): \(error)")
         }
         sender.state = SMAppService.mainApp.status == .enabled ? .on : .off
     }
+
+    // MARK: Toggles and sliders
 
     private func toggleItem(_ title: String, key: String) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: #selector(toggle(_:)), keyEquivalent: "")
