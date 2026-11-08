@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 
 final class SettingsMenu: NSObject {
     static let shared = SettingsMenu()
@@ -30,10 +31,32 @@ final class SettingsMenu: NSObject {
             String(format: "%.1fx", $0)
         })
         menu.addItem(.separator())
+        menu.addItem(loginItem())
+        menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit EdgeSlide",
                                 action: #selector(NSApplication.terminate(_:)),
                                 keyEquivalent: "q"))
         return menu
+    }
+
+    private func loginItem() -> NSMenuItem {
+        let item = NSMenuItem(title: "Open at Login", action: #selector(toggleLogin(_:)), keyEquivalent: "")
+        item.target = self
+        item.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        return item
+    }
+
+    @objc private func toggleLogin(_ sender: NSMenuItem) {
+        do {
+            if SMAppService.mainApp.status == .enabled {
+                try SMAppService.mainApp.unregister()
+            } else {
+                try SMAppService.mainApp.register()
+            }
+        } catch {
+            print("Open at Login failed (works only when run as EdgeSlide.app): \(error)")
+        }
+        sender.state = SMAppService.mainApp.status == .enabled ? .on : .off
     }
 
     private func toggleItem(_ title: String, key: String) -> NSMenuItem {
