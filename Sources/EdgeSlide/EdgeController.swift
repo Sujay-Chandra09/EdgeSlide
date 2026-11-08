@@ -3,8 +3,18 @@ import Foundation
 enum EdgeControl { case volume, brightness }
 
 final class EdgeController {
+    // Direction lock thresholds (fractions of trackpad size)
+    private let verticalLockDistance: Float = 0.02
+    private let verticalDominance: Float = 1.5
+    private let horizontalCancelDistance: Float = 0.03
+
     private var activeID: Int32?
+    private var ignoredID: Int32?
     private var control: EdgeControl?
+    private var locked = false
+
+    private var originX: Float = 0
+    private var originY: Float = 0
     private var startY: Float = 0
     private var startValue: Float = 0
     private var lastSent: Float = -1
@@ -17,22 +27,33 @@ final class EdgeController {
     func reset() {
         CursorFreeze.frozen = false
         if activeID != nil {
-            print("slide ended")
-            checkCornerTap()
+            if locked { print("slide ended") } else { checkCornerTap() }
         }
         activeID = nil
         control = nil
+        locked = false
         lastSent = -1
+        ignoredID = nil
     }
 
     func handle(_ touches: UnsafeMutablePointer<MTTouch>, count: Int) {
-        // Continue an active slide
+        // A touch that started as a horizontal swipe stays ignored until it lifts
+        if let ig = ignoredID {
+            var stillDown = false
+            for i in 0..<count where touches[i].identifier == ig && touches[i].state == touchingState {
+                stillDown = true
+            }
+            if stillDown { return }
+            ignoredID = nil
+        }
+
+        // Continue the active touch
         if let id = activeID {
             for i in 0..<count {
                 let t = touches[i]
                 if t.identifier == id {
                     if t.state == touchingState {
-                        update(y: t.normalized.position.y)
+                        update(x: t.normalized.position.x, y: t.normalized.position.y)
                     } else {
                         reset()
                     }
@@ -43,7 +64,7 @@ final class EdgeController {
             return
         }
 
-        // Start a slide only with exactly one finger down
+        // Begin a pending touch: exactly one finger, inside an edge zone
         guard count == 1 else { return }
         let t = touches[0]
         guard t.state == touchingState else { return }
@@ -55,35 +76,32 @@ final class EdgeController {
         let leftControl: EdgeControl = s.swapSides ? .volume : .brightness
 
         if x > 1 - s.edgeWidth {
-            start(rightControl, id: t.identifier, y: y)
+            begin(rightControl, id: t.identifier, x: x, y: y)
         } else if x < s.edgeWidth {
-            start(leftControl, id: t.identifier, y: y)
+            begin(leftControl, id: t.identifier, x: x, y: y)
         }
     }
 
-    private func start(_ control: EdgeControl, id: Int32, y: Float) {
-        let current: Float?
-        switch control {
-        case .volume: current = SystemVolume.get()
-        case .brightness: current = Brightness.get()
-        }
-        guard let value = current else { return }
-
+    private func begin(_ control: EdgeControl, id: Int32, x: Float, y: Float) {
         activeID = id
-        CursorFreeze.frozen = true
         self.control = control
-        startY = y
-        startValue = value
-        lastSent = -1
+        locked = false
+        originX = x
+        originY = y
         startTime = Date()
         maxMove = 0
-        lastHapticStep = Int(value * 20)
-        print("slide started: \(control), start value \(String(format: "%.2f", value))")
+    }
+
+    private func cancelPending() {
+        ignoredID = activeID
+        activeID = nil
+        control = nil
+        locked = false
     }
 
     private func checkCornerTap() {
         guard Settings.shared.quickMuteEnabled, control == .volume,
-              startY > 0.85, maxMove < 0.03,
+              originY > 0.85, maxMove < 0.03,
               Date().timeIntervalSince(startTime) < 0.3 else { return }
         let now = Date()
         if now.timeIntervalSince(lastCornerTap) < 0.4 {
@@ -96,8 +114,39 @@ final class EdgeController {
         }
     }
 
-    private func update(y: Float) {
-        maxMove = max(maxMove, abs(y - startY))
+    private func update(x: Float, y: Float) {
+        let dx = abs(x - originX)
+        let dy = abs(y - originY)
+        maxMove = max(maxMove, dx, dy)
+
+        if !locked {
+            // Horizontal motion first: this isn't our gesture
+            if dx > horizontalCancelDistance && dx >= dy {
+                cancelPending()
+                return
+            }
+            // Wait until the movement is clearly vertical
+            guard dy > verticalLockDistance, dy > dx * verticalDominance else { return }
+
+            let current: Float?
+            switch control {
+            case .volume?: current = SystemVolume.get()
+            case .brightness?: current = Brightness.get()
+            case nil: current = nil
+            }
+            guard let value = current else { cancelPending(); return }
+
+            locked = true
+            CursorFreeze.frozen = true
+            startY = y                 // slide from here, so the value doesn't jump
+            startValue = value
+            lastSent = -1
+            lastHapticStep = Int(value * 20)
+            print("slide started: \(String(describing: control!)), start value \(String(format: "%.2f", value))")
+            return
+        }
+
+        CursorFreeze.hold()
         let value = max(0, min(1, startValue + (y - startY) * Settings.shared.sensitivity))
         guard abs(value - lastSent) > 0.005 else { return }
         lastSent = value
